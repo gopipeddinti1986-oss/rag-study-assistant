@@ -2,6 +2,8 @@
 
 The FastAPI OpenAPI page is available at `/docs` when the backend is running.
 
+`GET /health` is a public lightweight readiness check for hosting providers.
+
 Protected endpoints expect `Authorization: Bearer <access_token>`.
 
 ## Authentication

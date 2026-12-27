@@ -27,3 +27,8 @@ app.include_router(router)
 
 # Authentication routes
 app.include_router(auth_router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}

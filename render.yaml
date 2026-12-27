@@ -2,18 +2,18 @@ services:
   - type: web
     name: rag-study-assistant-api
     runtime: python
+    plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: SECRET_KEY
         generateValue: true
-      - key: GROQ_API_KEY
-        sync: false
       - key: CORS_ORIGINS
-        sync: false
+        value: http://localhost:5173
       - key: DATABASE_URL
         value: sqlite:///./database/rag.db
       - key: UPLOAD_DIR
