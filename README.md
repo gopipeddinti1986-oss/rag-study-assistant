@@ -70,6 +70,12 @@ Never commit `.env` files or production credentials. The built-in JWT key fallba
 - SQLite and Chroma files must live on persistent storage for data to survive host restarts. For production, configure persistent disks or migrate to managed PostgreSQL and a persistent vector store.
 - Set `SECRET_KEY`, `GROQ_API_KEY`, and a restrictive `CORS_ORIGINS` in the host's secret/environment settings.
 
+### Supabase PostgreSQL
+
+The API accepts a Supabase PostgreSQL connection URI through `DATABASE_URL`. Copy the **Session Pooler** URI from the Supabase project's Connect panel and add it as a secret environment variable on the API host. SQLAlchemy uses the bundled `psycopg` driver and creates the account and chat-history tables at startup. Do not put the database password in this repository or in frontend variables.
+
+This connection persists accounts and chat history. PDF uploads and Chroma vectors still use local files; they need a separate Supabase Storage and vector-store migration before those records survive a Render restart.
+
 ## Project map
 
 - `backend/app/api/`: authentication and RAG/document/history routes
