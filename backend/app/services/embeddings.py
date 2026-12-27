@@ -1,11 +1,10 @@
 from functools import lru_cache
 
-from sentence_transformers import SentenceTransformer
-
-
 @lru_cache(maxsize=1)
 def get_model():
     """Load the embedding model on the first document upload."""
+    from sentence_transformers import SentenceTransformer
+
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 
