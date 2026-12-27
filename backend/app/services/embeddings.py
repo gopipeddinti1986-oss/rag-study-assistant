@@ -1,7 +1,12 @@
+from functools import lru_cache
+
 from sentence_transformers import SentenceTransformer
 
-# Load embedding model once
-model = SentenceTransformer("all-MiniLM-L6-v2")
+
+@lru_cache(maxsize=1)
+def get_model():
+    """Load the embedding model on the first document upload."""
+    return SentenceTransformer("all-MiniLM-L6-v2")
 
 
 def create_embeddings(chunks):
@@ -9,6 +14,6 @@ def create_embeddings(chunks):
     Convert text chunks into vector embeddings.
     """
 
-    embeddings = model.encode(chunks)
+    embeddings = get_model().encode(chunks)
 
     return embeddings

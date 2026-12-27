@@ -12,7 +12,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: http://localhost:5173
+        value: https://rag-study-assistant-gopi24.vercel.app
       - key: DATABASE_URL
         value: sqlite:///./database/rag.db
       - key: UPLOAD_DIR
