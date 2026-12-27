@@ -57,9 +57,12 @@ Never commit `.env` files or production credentials. The built-in JWT key fallba
 | POST | `/auth/login` | No | Get a bearer token |
 | POST | `/upload` | Yes | Upload and index a PDF |
 | POST | `/ask` | Yes | Ask a question against the account's documents |
-| GET | `/documents` | Yes | List indexed documents |
+| POST | `/ask/stream` | Yes | Stream an answer with source pages |
+| GET | `/documents` | Yes | List the authenticated user's indexed PDFs |
 | DELETE | `/documents/{filename}` | Yes | Remove a document and its indexed chunks |
+| GET | `/documents/{filename}/file` | Yes | Preview an uploaded PDF |
 | GET | `/history?limit=50` | Yes | Read recent questions and answers |
+| GET | `/auth/me` | Yes | Read the authenticated user's profile |
 | GET | `/` | No | API welcome response |
 
 ## Deployment
@@ -89,9 +92,10 @@ Sprint delivery notes: [Sprint 7](docs/Sprint_7.md) and [Sprint 8](docs/Sprint_8
 ## Known constraints
 
 - PDFs are text-extracted. Scanned/image-only PDFs need OCR before they can be searched.
-- Source page values currently identify chunk order, not the original PDF page containing each chunk.
+- PDF bytes and Chroma vectors use local storage on the API service. Render's free instance can lose them after a restart or deploy; accounts and chat history use Supabase PostgreSQL when `DATABASE_URL` points to Supabase.
+- AI answers require `GROQ_API_KEY` in the Render environment. Without it, upload and account features can work, but chat returns a configuration error.
 - The chat interface streams answers and the dashboard stores recent Q&A entries. Multi-turn conversation threads are not implemented.
-- Persistent storage is required in production because the default SQLite and Chroma stores are local files.
+- Scanned PDF OCR, conversation threads, and durable PDF/vector storage are not implemented yet.
 
 ## License
 

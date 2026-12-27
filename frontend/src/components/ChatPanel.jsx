@@ -2,133 +2,58 @@ import { useState } from "react";
 import { askQuestionStream } from "../api/api";
 
 function ChatPanel({ onAsked, onPreview }) {
-  // User question
   const [question, setQuestion] = useState("");
-
-  // AI answer
-  const [answer, setAnswer] = useState(
-    "👋 Hello! Upload a PDF and ask any question."
-  );
-
-  // Source citations
+  const [answer, setAnswer] = useState("Upload a text-based PDF, then ask a focused question about what you’re studying.");
   const [sources, setSources] = useState([]);
-
-  // Loading state
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  // Send question to backend
-  async function handleSend() {
-    if (!question.trim()) {
-      alert("Please enter a question.");
-      return;
-    }
-
+  async function handleSend(event) {
+    event?.preventDefault();
+    if (!question.trim() || loading) return;
+    setLoading(true);
+    setError("");
+    setAnswer("");
+    setSources([]);
     try {
-      setLoading(true);
-
-      setAnswer("");
-      setSources([]);
-      await askQuestionStream(question, {
+      await askQuestionStream(question.trim(), {
         onToken: (token) => setAnswer((current) => current + token),
         onSources: setSources,
       });
-      onAsked?.();
-
       setQuestion("");
-    } catch (error) {
-      setAnswer(error.message || "Failed to get a response. Please try again.");
-      setSources([]);
+      onAsked?.();
+    } catch (requestError) {
+      setError(requestError.message || "Could not get an answer. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <section className="bg-white rounded-xl shadow-lg p-6 flex flex-col h-[500px]">
-
-      {/* Title */}
-      <h2 className="text-2xl font-semibold mb-4">
-        🤖 AI Chat
-      </h2>
-
-      {/* Chat Window */}
-      <div className="flex-1 border rounded-lg p-4 overflow-y-auto bg-gray-50">
-
-        {loading ? (
-          <div className="flex items-center justify-center h-full">
-
-            <div className="flex items-center gap-3 bg-blue-100 text-blue-900 px-5 py-4 rounded-lg shadow">
-
-              <div className="w-5 h-5 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-
-              <span className="font-medium">
-                🤖 AI is analyzing your document...
-              </span>
-
-            </div>
-
-          </div>
-        ) : (
-
-          <div className="bg-blue-100 text-blue-900 p-4 rounded-lg shadow">
-
-            <p className="whitespace-pre-wrap">
-              {answer}
-            </p>
-
-            {sources.length > 0 && (
-              <div className="mt-4 border-t pt-3">
-
-                <h3 className="font-semibold text-blue-700 mb-2">
-                  📄 Sources
-                </h3>
-
-                {sources.map((source, index) => (
-                  <button key={`${source.filename}-${source.page}-${index}`} onClick={() => onPreview?.(source.filename, source.page)} className="block text-left text-sm text-blue-700 hover:underline">
-                    {source.filename} (Page {source.page})
-                  </button>
-                ))}
-
-              </div>
-            )}
-
-          </div>
-
-        )}
-
+    <section className="surface-card flex min-h-[390px] flex-col p-5 sm:p-7" aria-labelledby="chat-title">
+      <div className="mb-5 flex items-center gap-3">
+        <span className="icon-tile" aria-hidden="true">✦</span>
+        <div>
+          <h2 id="chat-title" className="text-xl font-bold tracking-tight text-slate-900">Study chat</h2>
+          <p className="mt-0.5 text-sm text-slate-500">Answers are grounded in your uploaded documents.</p>
+        </div>
       </div>
-
-      {/* Input Area */}
-      <div className="mt-4 flex gap-2">
-
-        <input
-          type="text"
-          placeholder="Ask a question..."
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !loading) {
-              handleSend();
-            }
-          }}
-          disabled={loading}
-          className="flex-1 border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-        />
-
-        <button
-          onClick={handleSend}
-          disabled={loading}
-          className={`px-5 rounded-lg text-white transition ${
-            loading
-              ? "bg-gray-500 cursor-not-allowed"
-              : "bg-blue-600 hover:bg-blue-700"
-          }`}
-        >
-          {loading ? "🤖 Analyzing..." : "Send"}
-        </button>
-
+      <div className="flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto rounded-2xl bg-slate-50 p-4 sm:p-5" aria-live="polite" aria-busy={loading}>
+        {!answer && !loading && !error && <p className="text-sm text-slate-500">Your answer will appear here.</p>}
+        {answer && <div className="max-w-full self-start rounded-2xl rounded-tl-md border border-blue-100 bg-white px-4 py-3 text-[.95rem] leading-7 text-slate-700 shadow-sm"><p className="whitespace-pre-wrap">{answer}</p></div>}
+        {loading && <div className="flex items-center gap-2 self-start text-sm font-medium text-blue-700"><span className="h-2 w-2 animate-pulse rounded-full bg-blue-600" /> Writing your answer…</div>}
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+        {sources.length > 0 && <div className="self-start rounded-xl border border-slate-200 bg-white p-3">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Sources</p>
+          <div className="flex flex-wrap gap-2">{sources.map((source, index) => <button key={`${source.filename}-${source.page}-${index}`} type="button" onClick={() => onPreview?.(source.filename, source.page)} className="rounded-lg bg-blue-50 px-3 py-1.5 text-left text-xs font-semibold text-blue-700 hover:bg-blue-100">{source.filename} · p. {source.page}</button>)}</div>
+        </div>}
       </div>
-
+      <form onSubmit={handleSend} className="mt-4 flex items-end gap-2">
+        <label className="sr-only" htmlFor="study-question">Your question</label>
+        <textarea id="study-question" rows="1" placeholder="Ask a question about your documents…" value={question} onChange={(event) => setQuestion(event.target.value)} disabled={loading} className="min-h-12 min-w-0 flex-1 resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:bg-slate-50" />
+        <button type="submit" disabled={loading || !question.trim()} className="button-primary min-w-20 disabled:cursor-not-allowed disabled:opacity-50">{loading ? "Wait…" : "Ask"}</button>
+      </form>
+      <p className="mt-2 text-xs text-slate-400">Press the Ask button to search your documents.</p>
     </section>
   );
 }

@@ -14,13 +14,15 @@ API.interceptors.request.use((config) => {
   return config;
 });
 
-export const uploadPDF = async (file) => {
+export const uploadPDF = async (file, onProgress) => {
   const formData = new FormData();
   formData.append("file", file);
 
+  // Let the browser set the multipart boundary. Setting this header manually
+  // can leave the request without the boundary FastAPI needs to parse the file.
   const response = await API.post("/upload", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
+    onUploadProgress: (event) => {
+      if (event.total) onProgress?.(Math.round((event.loaded / event.total) * 100));
     },
   });
 

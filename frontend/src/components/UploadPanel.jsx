@@ -1,196 +1,100 @@
 import { useRef, useState } from "react";
 import { uploadPDF } from "../api/api";
 
-function UploadPanel({ onUploaded }) {
-  // Reference to hidden file input
-  const fileInputRef = useRef(null);
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
-  // States
+function UploadPanel({ onUploaded }) {
+  const fileInputRef = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [fileName, setFileName] = useState("No file selected");
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [dragActive, setDragActive] = useState(false);
 
-  // Choose PDF
-  function handleFileChange(event) {
-    const file = event.target.files[0];
-
-    if (file) {
-      setSelectedFile(file);
-      setFileName(file.name);
-      setMessage("");
-    }
-  }
-
-  // Drag Over
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    setDragActive(true);
-  };
-
-  // Drag Leave
-  const handleDragLeave = () => {
-    setDragActive(false);
-  };
-
-  // Drop File
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setDragActive(false);
-
-    const file = e.dataTransfer.files[0];
-
-    if (file) {
-      setSelectedFile(file);
-      setFileName(file.name);
-      setMessage("");
-    }
-  };
-
-  // Upload PDF
-  async function handleUpload() {
-    if (!selectedFile) {
-      alert("Please select a PDF first.");
+  function chooseFile(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setSelectedFile(null);
+      setIsError(true);
+      setMessage("Choose a PDF file to continue.");
       return;
     }
-
-    try {
-      setLoading(true);
-
-      const result = await uploadPDF(selectedFile);
-
-      setMessage(result.message);
+    if (file.size > MAX_FILE_SIZE) {
       setSelectedFile(null);
-      setFileName("No file selected");
+      setIsError(true);
+      setMessage("This file is larger than 25 MB. Choose a smaller PDF.");
+      return;
+    }
+    setSelectedFile(file);
+    setMessage("");
+    setIsError(false);
+  }
+
+  async function handleUpload() {
+    if (!selectedFile || loading) return;
+    setLoading(true);
+    setProgress(0);
+    setMessage("Uploading and indexing your PDF…");
+    setIsError(false);
+    try {
+      const result = await uploadPDF(selectedFile, (value) => setProgress(value));
+      setMessage(`${result.filename} is ready · ${result.pages} pages · ${result.chunks} sections`);
+      setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       onUploaded?.();
     } catch (error) {
-      setMessage(error.response?.data?.detail || "Upload failed. Please try again.");
+      const detail = error.response?.data?.detail;
+      const networkMessage = error.code === "ERR_NETWORK"
+        ? "Could not reach the API. Check your connection and try again."
+        : "Upload failed. Please try again.";
+      setMessage(typeof detail === "string" ? detail : networkMessage);
+      setIsError(true);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <section className="bg-white rounded-xl shadow-lg p-6">
-      <h2 className="text-2xl font-semibold mb-6">
-        📄 Upload PDF
-      </h2>
+    <section className="surface-card flex min-h-[390px] flex-col p-5 sm:p-7" aria-labelledby="upload-title">
+      <div className="mb-5 flex items-center gap-3">
+        <span className="icon-tile" aria-hidden="true">↥</span>
+        <div>
+          <h2 id="upload-title" className="text-xl font-bold tracking-tight text-slate-900">Add a study document</h2>
+          <p className="mt-0.5 text-sm text-slate-500">Upload a text-based PDF to build your study space.</p>
+        </div>
+      </div>
 
       <div
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        className={`
-          border-2
-          border-dashed
-          rounded-xl
-          p-8
-          flex
-          flex-col
-          items-center
-          gap-5
-          transition-all
-          duration-300
-          ${
-            dragActive
-              ? "border-blue-500 bg-blue-50 scale-[1.02]"
-              : "border-gray-300"
-          }
-        `}
+        onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false); }}
+        onDrop={(event) => { event.preventDefault(); setDragActive(false); chooseFile(event.dataTransfer.files[0]); }}
+        className={`flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-8 text-center transition ${dragActive ? "border-blue-500 bg-blue-50" : "border-slate-300 bg-slate-50/70 hover:border-blue-300"}`}
       >
-        {/* Hidden File Input */}
-        <input
-          type="file"
-          accept=".pdf"
-          ref={fileInputRef}
-          className="hidden"
-          onChange={handleFileChange}
-        />
-
-        {/* No File Selected */}
-        {!selectedFile ? (
+        <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(event) => { chooseFile(event.target.files[0]); }} aria-label="Choose a PDF file" />
+        <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-white text-2xl text-blue-600 shadow-sm" aria-hidden="true">▤</div>
+        {selectedFile ? (
           <>
-            <div className="text-center">
-              <div className="text-6xl mb-3">
-                {dragActive ? "📥" : "📄"}
-              </div>
-
-              <h3 className="text-xl font-semibold">
-                {dragActive
-                  ? "Drop your PDF here"
-                  : "Drag & Drop your PDF here"}
-              </h3>
-
-              <p className="text-gray-500 mt-2">
-                or
-              </p>
-            </div>
-
-            <button
-              onClick={() => fileInputRef.current.click()}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg transition"
-            >
-              Choose PDF
-            </button>
-
-            <p className="text-sm text-gray-400">
-              Supported format: PDF
-            </p>
+            <p className="max-w-full break-all font-semibold text-slate-900">{selectedFile.name}</p>
+            <p className="mt-1 text-sm text-slate-500">{(selectedFile.size / (1024 * 1024)).toFixed(1)} MB · Ready to index</p>
           </>
         ) : (
           <>
-            {/* File Selected */}
-            <div className="text-center">
-              <div className="text-5xl mb-2">
-                ✅
-              </div>
-
-              <h3 className="font-semibold text-lg break-all">
-                {fileName}
-              </h3>
-
-              <p className="text-green-600 text-sm mt-2">
-                Ready to upload
-              </p>
-            </div>
-
-            <div className="flex gap-4 flex-wrap justify-center">
-              <button
-                onClick={() => fileInputRef.current.click()}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-lg transition"
-              >
-                Change PDF
-              </button>
-
-              <button
-                onClick={handleUpload}
-                disabled={loading}
-                className={`px-5 py-3 rounded-lg text-white transition ${
-                  loading
-                    ? "bg-gray-500 cursor-not-allowed"
-                    : "bg-green-600 hover:bg-green-700"
-                }`}
-              >
-                {loading ? "⏳ Uploading..." : "Upload PDF"}
-              </button>
-            </div>
+            <p className="font-semibold text-slate-900">{dragActive ? "Drop your PDF here" : "Drop your PDF here"}</p>
+            <p className="mt-1 text-sm text-slate-500">or choose a file from your device</p>
           </>
         )}
-
-        {/* Upload Status */}
-        {message && (
-          <p
-            className={`font-medium text-center ${
-              message.toLowerCase().startsWith("upload failed")
-                ? "text-red-600"
-                : "text-green-600"
-            }`}
-          >
-            {message}
-          </p>
-        )}
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading} className="button-secondary">
+            {selectedFile ? "Change file" : "Choose PDF"}
+          </button>
+          {selectedFile && <button type="button" onClick={handleUpload} disabled={loading} className="button-primary disabled:cursor-wait disabled:opacity-70">
+            {loading ? "Indexing…" : "Upload PDF"}
+          </button>}
+        </div>
+        <p className="mt-4 text-xs text-slate-400">PDF only · Maximum 25 MB</p>
+        {loading && <div className="mt-4 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-slate-200" aria-label={`Upload progress ${progress}%`}><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${Math.max(progress, 8)}%` }} /></div>}
+        {message && <p role={isError ? "alert" : "status"} className={`mt-4 max-w-lg text-sm font-medium ${isError ? "text-rose-700" : "text-emerald-700"}`}>{message}</p>}
       </div>
     </section>
   );
