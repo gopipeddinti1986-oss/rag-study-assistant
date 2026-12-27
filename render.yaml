@@ -14,8 +14,6 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: https://rag-study-assistant-ten.vercel.app,https://rag-study-assistant-gopi24.vercel.app
-      - key: DATABASE_URL
-        value: sqlite:///./database/rag.db
       - key: UPLOAD_DIR
         value: ./uploads
       - key: CHROMA_DIR
