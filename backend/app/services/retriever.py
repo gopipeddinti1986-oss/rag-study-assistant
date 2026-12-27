@@ -18,12 +18,15 @@ def retrieve(
         n_results=k
     )
 
+    documents = results.get("documents") or [[]]
+    metadatas = results.get("metadatas") or [[]]
+    if not documents or not documents[0]:
+        return []
+
     retrieved = []
-
-    documents = results["documents"][0]
-    metadatas = results["metadatas"][0]
-
-    for doc, meta in zip(documents, metadatas):
+    for doc, meta in zip(documents[0], metadatas[0] if metadatas else []):
+        if not meta:
+            continue
         retrieved.append(
             {
                 "text": doc,

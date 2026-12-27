@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { login as loginRequest } from "../api/api";
 
 function Login() {
   const navigate = useNavigate();
@@ -15,44 +15,14 @@ function Login() {
   e.preventDefault();
 
   try {
-    const formData = new URLSearchParams();
-    formData.append("username", email);
-    formData.append("password", password);
-
-    console.log("Sending:", formData.toString());
-
-    const response = await axios.post(
-      "http://127.0.0.1:8000/auth/login",
-      formData,
-      {
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-      }
-    );
-
-    console.log("SUCCESS");
-    console.log(response.data);
-
-    login(response.data.access_token);
+    const response = await loginRequest(email, password);
+    login(response.access_token);
 
     navigate("/");
 
   } catch (err) {
 
-    console.log("FULL ERROR");
-    console.log(err);
-
-    console.log("STATUS");
-    console.log(err.response?.status);
-
-    console.log("DATA");
-    console.log(err.response?.data);
-
-    console.log("MESSAGE");
-    console.log(err.message);
-
-    setError("Invalid email or password");
+    setError(err.response?.data?.detail || "Could not sign in. Check your details and try again.");
   }
 };
 
@@ -93,6 +63,9 @@ function Login() {
         >
           Login
         </button>
+        <p className="text-center mt-4">
+          New here? <Link to="/signup" className="text-blue-600 hover:underline">Create an account</Link>
+        </p>
       </form>
     </div>
   );

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 const AuthContext = createContext();
 
@@ -7,11 +7,7 @@ export function AuthProvider({ children }) {
     localStorage.getItem("token") || ""
   );
 
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-  useEffect(() => {
-    setIsAuthenticated(!!token);
-  }, [token]);
+  const isAuthenticated = Boolean(token);
 
   const login = (jwtToken) => {
     localStorage.setItem("token", jwtToken);

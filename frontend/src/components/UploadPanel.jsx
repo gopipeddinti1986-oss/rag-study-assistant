@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { uploadPDF } from "../api/api";
 
-function UploadPanel() {
+function UploadPanel({ onUploaded }) {
   // Reference to hidden file input
   const fileInputRef = useRef(null);
 
@@ -60,25 +60,13 @@ function UploadPanel() {
 
       const result = await uploadPDF(selectedFile);
 
-      console.log("Backend Response:", result);
-
       setMessage(result.message);
+      setSelectedFile(null);
+      setFileName("No file selected");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      onUploaded?.();
     } catch (error) {
-      console.log("========== UPLOAD ERROR ==========");
-      console.log(error);
-
-      if (error.response) {
-        console.log("Response Data:", error.response.data);
-        console.log("Response Status:", error.response.status);
-      }
-
-      if (error.request) {
-        console.log("Request:", error.request);
-      }
-
-      console.log("Error Message:", error.message);
-
-      setMessage("Upload Failed");
+      setMessage(error.response?.data?.detail || "Upload failed. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -195,7 +183,7 @@ function UploadPanel() {
         {message && (
           <p
             className={`font-medium text-center ${
-              message === "Upload Failed"
+              message.toLowerCase().startsWith("upload failed")
                 ? "text-red-600"
                 : "text-green-600"
             }`}

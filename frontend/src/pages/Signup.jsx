@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import axios from "axios";
+import { signup as signupRequest } from "../api/api";
 
 function Signup() {
   const navigate = useNavigate();
@@ -16,14 +16,7 @@ function Signup() {
     e.preventDefault();
 
     try {
-      await axios.post(
-        "http://127.0.0.1:8000/auth/signup",
-        {
-          name,
-          email,
-          password,
-        }
-      );
+      await signupRequest({ name, email, password });
 
       setSuccess("Account created successfully!");
 

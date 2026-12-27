@@ -1,288 +1,92 @@
-# 📚 RAG Study Assistant
-
-An AI-powered Retrieval-Augmented Generation (RAG) Study Assistant that allows users to upload PDFs and ask questions using Large Language Models.
+# RAG Study Assistant
 
-Each user has their own account, documents, vector database, and chat history.
+A multi-user study workspace for uploading PDFs, asking questions grounded in their content, and reviewing recent answers. The application uses a React frontend, FastAPI API, per-user Chroma collections, SQLite by default, sentence-transformer embeddings, and Groq for answer generation.
 
----
+## Features
 
-# Features
+- Email and password signup with bcrypt password hashing and JWT authentication
+- PDF upload with a 25 MB limit and per-user file storage
+- Text extraction, chunking, embeddings, and isolated per-user vector collections
+- Question answering with source file and page metadata
+- Per-user recent question history
+- Per-user document list and delete actions
+- Environment-based backend settings and frontend API URL
 
-- User Authentication
-- JWT Authorization
-- Secure Password Hashing
-- Multi-User Support
-- PDF Upload
-- Text Extraction
-- Automatic Text Chunking
-- Sentence Transformer Embeddings
-- ChromaDB Vector Storage
-- Semantic Search
-- AI Question Answering
-- User-Specific Chat History
-- React Frontend
-- FastAPI Backend
+## Requirements
 
----
+- Python 3.11 or newer
+- Node.js 20.19+ or 22.12+ for Vite 8
+- A Groq API key for question answering
 
-# Project Architecture
+## Run locally
 
-```
-Frontend (React + Vite)
-        │
-        ▼
-FastAPI Backend
-        │
-        ├── Authentication
-        │
-        ├── PDF Upload
-        │
-        ├── Text Splitter
-        │
-        ├── Embeddings
-        │
-        ├── ChromaDB
-        │
-        ├── Retriever
-        │
-        ├── LLM
-        │
-        └── SQLite
-```
+1. Configure the backend:
 
----
+   ```powershell
+   cd backend
+   Copy-Item .env.example .env
+   # Set GROQ_API_KEY and replace SECRET_KEY in .env
+   py -3.11 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload
+   ```
 
-# Tech Stack
+2. In a second terminal, configure and start the frontend:
 
-## Frontend
+   ```powershell
+   cd frontend
+   Copy-Item .env.example .env
+   npm ci
+   npm run dev
+   ```
 
-- React
-- Vite
-- Axios
-- Tailwind CSS
+The UI runs at `http://localhost:5173`; the API and OpenAPI docs run at `http://127.0.0.1:8000` and `/docs`.
 
-## Backend
+## Configuration
 
-- FastAPI
-- SQLAlchemy
-- JWT
-- bcrypt
-- SQLite
+Backend settings are read from `backend/.env` or the process environment. See [backend/.env.example](backend/.env.example). Set `CORS_ORIGINS` to a comma-separated list of exact frontend origins. The frontend reads `VITE_API_URL` from `frontend/.env` at build time.
 
-## AI
+Never commit `.env` files or production credentials. The built-in JWT key fallback is for local development only; set a unique `SECRET_KEY` for every deployment.
 
-- Sentence Transformers
-- ChromaDB
-- HuggingFace
-- PyMuPDF
+## API
 
----
+| Method | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/auth/signup` | No | Create an account |
+| POST | `/auth/login` | No | Get a bearer token |
+| POST | `/upload` | Yes | Upload and index a PDF |
+| POST | `/ask` | Yes | Ask a question against the account's documents |
+| GET | `/documents` | Yes | List indexed documents |
+| DELETE | `/documents/{filename}` | Yes | Remove a document and its indexed chunks |
+| GET | `/history?limit=50` | Yes | Read recent questions and answers |
+| GET | `/` | No | API welcome response |
 
-# Authentication Flow
+## Deployment
 
-```
-Signup
-   ↓
+- Deploy the API with [render.yaml](render.yaml). Add `GROQ_API_KEY` and the deployed frontend URL to `CORS_ORIGINS`.
+- Deploy `frontend/` as a Vercel project using [frontend/vercel.json](frontend/vercel.json). Set `VITE_API_URL` to the API URL before building.
+- GitHub Actions runs a backend syntax compilation and frontend production build on pushes and pull requests.
+- SQLite and Chroma files must live on persistent storage for data to survive host restarts. For production, configure persistent disks or migrate to managed PostgreSQL and a persistent vector store.
+- Set `SECRET_KEY`, `GROQ_API_KEY`, and a restrictive `CORS_ORIGINS` in the host's secret/environment settings.
 
-Login
-   ↓
+## Project map
 
-JWT Token
-   ↓
+- `backend/app/api/`: authentication and RAG/document/history routes
+- `backend/app/services/`: text splitting, embeddings, vector storage, retrieval, and LLM calls
+- `backend/app/database/`: SQLAlchemy models and database connection
+- `frontend/src/`: React routes, auth state, upload, chat, document list, and question history
+- `docs/`: sprint notes and technical documentation
 
-Protected Routes
-   ↓
+Sprint delivery notes: [Sprint 7](docs/Sprint_7.md) and [Sprint 8](docs/Sprint_8.md).
 
-Upload PDF
-   ↓
+## Known constraints
 
-Ask Questions
-```
+- PDFs are text-extracted. Scanned/image-only PDFs need OCR before they can be searched.
+- Source page values currently identify chunk order, not the original PDF page containing each chunk.
+- The chat interface streams answers and the dashboard stores recent Q&A entries. Multi-turn conversation threads are not implemented.
+- Persistent storage is required in production because the default SQLite and Chroma stores are local files.
 
----
+## License
 
-# RAG Workflow
-
-```
-Upload PDF
-      ↓
-
-Extract Text
-      ↓
-
-Split Into Chunks
-      ↓
-
-Generate Embeddings
-      ↓
-
-Store in ChromaDB
-      ↓
-
-User Question
-      ↓
-
-Semantic Search
-      ↓
-
-LLM
-      ↓
-
-Answer
-```
-
----
-
-# Multi-User Architecture
-
-Each user has:
-
-- Individual Login
-- Individual ChromaDB Collection
-- Individual Chat History
-- Individual Uploaded PDFs
-
-No user can access another user's data.
-
----
-
-# API Endpoints
-
-## Authentication
-
-### Signup
-
-POST /auth/signup
-
-### Login
-
-POST /auth/login
-
----
-
-## Protected APIs
-
-### Upload PDF
-
-POST /upload
-
-### Ask Question
-
-POST /ask
-
----
-
-# Project Structure
-
-```
-backend/
-│
-├── app/
-│   ├── api/
-│   ├── auth/
-│   ├── database/
-│   ├── models/
-│   ├── schemas/
-│   ├── services/
-│   ├── utils/
-│   ├── config.py
-│   └── main.py
-│
-├── database/
-│
-├── uploads/
-│
-└── requirements.txt
-
-frontend/
-│
-├── src/
-│
-├── public/
-│
-└── package.json
-```
-
----
-
-# Installation
-
-## Clone Repository
-
-```bash
-git clone <repository-url>
-cd rag-study-assistant
-```
-
----
-
-## Backend
-
-```bash
-cd backend
-
-python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-
-pip install -r requirements.txt
-
-uvicorn app.main:app --reload
-```
-
----
-
-## Frontend
-
-```bash
-cd frontend
-
-npm install
-
-npm run dev
-```
-
----
-
-# Future Improvements
-
-- Chat Sidebar
-- Conversation History
-- Delete Documents
-- Document Management
-- Streaming Responses
-- Citation Highlighting
-- Dark Mode
-- PostgreSQL Migration
-- Docker Support
-- Deployment
-- Admin Dashboard
-
----
-
-# Sprint Progress
-
-- ✅ Sprint 1 — PDF Upload
-- ✅ Sprint 2 — Text Processing
-- ✅ Sprint 3 — Embeddings & ChromaDB
-- ✅ Sprint 4 — Retrieval & AI Responses
-- ✅ Sprint 5 — React Frontend
-- ✅ Sprint 6 — Authentication & Multi-User Support
-- ⏳ Sprint 7 — Chat Management & UI Enhancements
-
----
-
-# Author
-
-**Gopi**
-
-AI & Machine Learning Student
-
-Aditya University
-
----
-
-# License
-
-This project is intended for educational and portfolio purposes.
+See [LICENSE](LICENSE).

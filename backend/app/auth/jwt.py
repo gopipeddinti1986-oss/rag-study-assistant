@@ -6,15 +6,13 @@ from datetime import datetime, timedelta
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+from app.config import SECRET_KEY, ACCESS_TOKEN_EXPIRE_MINUTES
 
-# Secret key (Change this before deployment)
-SECRET_KEY = "rag-study-assistant-super-secret-key"
 
 # JWT Algorithm
 ALGORITHM = "HS256"
 
 # Token expiry time
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 # OAuth2 Scheme
 oauth2_scheme = OAuth2PasswordBearer(

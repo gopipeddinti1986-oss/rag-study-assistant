@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { askQuestion } from "../api/api";
+import { askQuestionStream } from "../api/api";
 
-function ChatPanel() {
+function ChatPanel({ onAsked, onPreview }) {
   // User question
   const [question, setQuestion] = useState("");
 
@@ -26,18 +26,17 @@ function ChatPanel() {
     try {
       setLoading(true);
 
-      const result = await askQuestion(question);
-
-      console.log("Backend Response:", result);
-
-      setAnswer(result.answer);
-      setSources(result.sources || []);
+      setAnswer("");
+      setSources([]);
+      await askQuestionStream(question, {
+        onToken: (token) => setAnswer((current) => current + token),
+        onSources: setSources,
+      });
+      onAsked?.();
 
       setQuestion("");
     } catch (error) {
-      console.error(error);
-
-      setAnswer("❌ Failed to get response from AI.");
+      setAnswer(error.message || "Failed to get a response. Please try again.");
       setSources([]);
     } finally {
       setLoading(false);
@@ -85,12 +84,9 @@ function ChatPanel() {
                 </h3>
 
                 {sources.map((source, index) => (
-                  <p
-                    key={index}
-                    className="text-sm text-gray-700"
-                  >
-                    • {source.filename} (Page {source.page})
-                  </p>
+                  <button key={`${source.filename}-${source.page}-${index}`} onClick={() => onPreview?.(source.filename, source.page)} className="block text-left text-sm text-blue-700 hover:underline">
+                    {source.filename} (Page {source.page})
+                  </button>
                 ))}
 
               </div>
