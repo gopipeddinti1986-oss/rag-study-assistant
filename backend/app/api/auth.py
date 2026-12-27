@@ -6,7 +6,7 @@ from app.database.database import get_db
 from app.database.models import User
 from app.schemas.user import UserCreate
 from app.auth.hashing import hash_password, verify_password
-from app.auth.jwt import create_access_token
+from app.auth.jwt import create_access_token, get_current_user
 
 router = APIRouter(
     prefix="/auth",
