@@ -125,7 +125,7 @@ test("chat displays source and quiz shows saved result", async ({ page }) => {
   await expect(page.getByText("Document contents")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Quizzes" }).click();
-  await page.getByLabel(file.filename).check();
+  await page.getByRole("checkbox", { name: file.filename, exact: true }).check();
   await page.getByLabel("Question type").selectOption("true_false");
   await page.getByLabel("Questions", { exact: true }).fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
