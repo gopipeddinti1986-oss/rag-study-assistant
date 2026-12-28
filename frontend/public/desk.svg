@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="250" viewBox="0 0 520 250" fill="none">
+<defs>
+ <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path stroke="#174c43" opacity=".35" d="M0 0V5"/></pattern>
+ <pattern id="paper" width="4" height="4" patternUnits="userSpaceOnUse"><path stroke="#a39974" stroke-width=".7" d="M0 1H4"/></pattern>
+ <g id="star" fill="#286457"><path d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12"/></g>
+</defs>
+<circle cx="275" cy="129" r="103" fill="#c1dccb"/>
+<circle cx="336" cy="66" r="42" fill="#edb765"/>
+<g stroke="#639587" stroke-width="1.2"><path d="M129 171a128 128 0 01248-65M121 170a136 136 0 01219-120" stroke-dasharray="2 5"/><path d="M41 222h434m-412 6h98m212 0h74"/></g>
+<ellipse cx="264" cy="218" rx="198" ry="12" fill="#1b5141" opacity=".12"/>
+<g stroke="#16493f" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+<!-- Sprigs behind the books -->
+<path d="M357 185q30-87 86-131m-71 93q33-34 78-38M377 128q6-30-5-57m-2 90q42-24 85 1"/>
+<path fill="#367566" d="M397 101q-7-44 44-59-3 39-44 59Zm-7 31q34-48 91-34-31 35-91 34Zm-13-23q-32-9-26-56 33 13 26 56Zm8 45q40-32 79 12-48 7-79-12Z"/>
+<path stroke="#d3e8d6" stroke-width="1.2" d="m399 96 37-48m-38 80 72-27m-96 3-19-43m37 92q29-4 64 10"/>
+<path fill="#9ac4a3" d="M420 77q16-31 51-23-13 27-51 23Zm-30 57q-55 12-65-20 37-7 65 20Zm31 16q10-23 51-17-14 17-51 17Z"/>
+<!-- Bound books -->
+<g transform="rotate(-4 290 170)">
+<path fill="#17493f" d="M192 134h197q-8 13 0 27H192q-18-13 0-27Z"/>
+<path fill="#fff8e4" d="M222 138h163q-5 9 0 19H222Z"/><path stroke-width="1" d="M243 143h115m-125 5h138m-92 4h68"/>
+<path fill="#dfa458" d="m329 145 22 1 1 33-11-9-12 9Z"/>
+<path fill="#89b99c" d="M201 103h162q18 16 0 31H201q8-14 0-31Z"/>
+<path fill="#fff9eb" d="M205 107h133q8 11 0 23H205q5-9 0-23Z"/><path fill="url(#paper)" d="M208 109h129v19H208Z"/>
+<path d="m349 106 1 24m5-24 1 24"/>
+</g>
+<!-- Mug -->
+<path fill="#fcf4de" fill-rule="evenodd" d="M102 139q-62-14-47 33 7 19 47 20v-12q-34 1-37-17-5-20 37-12Z"/>
+<path fill="#eeb468" d="M83 131q1 65 21 77 26 17 58 0 15-9 20-77Z"/>
+<path fill="url(#shade)" stroke="none" d="M84 138q-1 83 51 76-27-11-30-73Z"/>
+<ellipse fill="#fff7df" cx="132.5" cy="131" rx="49.5" ry="10"/>
+<path fill="#774735" d="M91 136q41-15 82 0-43 10-82 0"/>
+<path d="M116 113c10-12-13-16-1-31m22 32c18-22-16-23 1-49m17 44c8-10-4-12 2-22" stroke="#629889" stroke-width="1.8"/>
+<!-- Open volume -->
+<path fill="#155347" d="m168 165 91 1 36 17 27-12 78-13 49 56-120 9-11 7h-27l-11-6-161-8Z"/>
+<path fill="#fff6db" d="m170 159-42 50 158 9 19 7 23-7 109-8-42-57Z"/>
+<path fill="url(#paper)" stroke="none" d="m170 159-42 50 158 9 19 7 23-7 109-8-42-57Z"/>
+<path fill="#fffbec" d="M305 221q-37-21-163-20l46-63q79-3 104 35 25-30 97-28l37 55q-84-4-121 21Z"/>
+<path d="m292 173 13 48" stroke-width="2.6"/>
+<path fill="url(#shade)" stroke="none" d="M305 221q-21-36-38-68l25 20q13-12 29-17-22 22-16 65Z"/>
+<g stroke-width="1" stroke="#639184"><path d="M198 150q44 2 67 16m-74-8q51 1 77 16m-82-7q35-1 68 9m-75 1q66 0 94 16m-99-9q49 1 78 9m65-20q26-15 62-14m-59 21q19-12 66-13m-64 20q22-12 50-12m-46 19q27-12 69-11"/></g>
+<path fill="#db7850" d="m222 192 16 3-26 39-3-10-14 4Z"/>
+<path fill="#175145" d="m335 195 61-30 4 7-61 31-18 3Z"/><path stroke="#f6c57a" d="m381 175 3 5m3-8 3 5"/>
+</g>
+<use href="#star" x="189" y="76"/><use href="#star" x="76" y="93"/><use href="#star" x="449" y="191"/><use href="#star" transform="translate(261 56) scale(.6)"/><circle cx="216" cy="50" r="3" fill="#e3a24d"/><circle cx="96" cy="76" r="3" fill="#619c80"/></svg>

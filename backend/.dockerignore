@@ -1,0 +1,11 @@
+**
+!app/
+!app/**
+!migrations/
+!migrations/**
+!alembic.ini
+!requirements.txt
+!requirements-runtime.txt
+**/.env*
+**/__pycache__/
+**/*.pyc

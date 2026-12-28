@@ -1,21 +1,37 @@
+# Only for a new, independent v2 Blueprint. Never sync to the legacy service.
 services:
   - type: web
-    name: rag-study-assistant-api
-    runtime: python
+    name: rag-study-assistant-v2
+    branch: release-v2
+    runtime: docker
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    rootDir: backend
+    dockerfilePath: ./Dockerfile.staging
+    dockerContext: .
+    autoDeployTrigger: "off"
     healthCheckPath: /health
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.11.9
+      - key: CORS_ORIGINS
+        sync: false
+      - key: RESET_ORIGIN
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: study-documents
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
       - key: SECRET_KEY
         generateValue: true
-      - key: CORS_ORIGINS
-        value: https://rag-study-assistant-gopi24.vercel.app
-      - key: DATABASE_URL
-        value: sqlite:///./database/rag.db
-      - key: UPLOAD_DIR
-        value: ./uploads
-      - key: CHROMA_DIR
-        value: ./database/chroma
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMTP_FROM
+        sync: false

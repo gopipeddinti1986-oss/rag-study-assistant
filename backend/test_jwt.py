@@ -1,14 +1,5 @@
-from app.auth.jwt import (
-    create_access_token,
-    verify_access_token
-)
+from types import SimpleNamespace
+from app.auth.jwt import create_access_token, verify_access_token
 
-token = create_access_token(
-    {"sub": "gopi@gmail.com"}
-)
-
-print("Token:")
-print(token)
-
-print("\nDecoded Payload:")
-print(verify_access_token(token))
+user = SimpleNamespace(id=1, email="fixture@example.org", session_version=0)
+assert verify_access_token(create_access_token(user))["sub"] == "1"

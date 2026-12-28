@@ -1,12 +1,5 @@
-from app.services.retriever import retrieve
+"""Compatibility smoke command using only the public academic fixture."""
+from evaluation.run import run
 
-query = "What is software engineering?"
-
-results = retrieve(query)
-
-print("\nTop Results:\n")
-
-for i, chunk in enumerate(results, start=1):
-    print(f"\nResult {i}")
-    print("-" * 40)
-    print(chunk)
+if __name__ == "__main__":
+    print(run())

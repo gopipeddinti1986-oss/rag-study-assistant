@@ -1,11 +1,8 @@
-from app.services.llm import ask_llm
+"""Optional smoke command with a synthetic passage."""
+from app.services import grounding, llm
 
-question = """
-What is software engineering?
-Answer in 3 sentences.
-"""
-
-answer = ask_llm(question)
-
-print("\nAI Response:\n")
-print(answer)
+if __name__ == "__main__":
+    messages, sources = grounding.prepare("What is energy measured in?", [
+        dict(id="demo", page=1, filename="demo.txt", text="The SI unit of energy is the joule.")
+    ])
+    print(list(grounding.verified([llm.ask_llm(messages)], sources)))

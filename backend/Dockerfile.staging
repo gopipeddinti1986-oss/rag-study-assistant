@@ -1,0 +1,18 @@
+# Staging candidate only. Build with backend/ as the context.
+FROM python:3.11-slim-bookworm
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng libgomp1 \
+    && apt-get clean
+WORKDIR /srv/app
+COPY requirements-runtime.txt .
+RUN python -m pip install -r requirements-runtime.txt && python -m pip check && tesseract --list-langs
+RUN useradd --create-home study
+COPY app app
+COPY migrations migrations
+COPY alembic.ini .
+ENV APP_ENV=production VECTOR_BACKEND=pgvector DOCUMENT_STORAGE=supabase EMBEDDING_RUNTIME=onnx EMBEDDING_BATCH_SIZE=4
+USER study
+ENV EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2 EMBEDDING_REVISION=1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+RUN python -c "from app.services.embeddings import get_model; get_model()"
+ENV HF_HUB_OFFLINE=1
+CMD ["sh","-c","exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-access-log"]

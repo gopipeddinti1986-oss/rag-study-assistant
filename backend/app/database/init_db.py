@@ -1,9 +1,8 @@
-from app.database.database import engine, Base
+"""Compatibility entry point for fresh installations."""
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
 
-# Import all models
-from app.database.models import User, ChatHistory
 
-# Create all tables
-Base.metadata.create_all(bind=engine)
-
-print("✅ Database created successfully!")
+if __name__ == "__main__":
+    command.upgrade(Config(str(Path(__file__).resolve().parents[2] / "alembic.ini")), "head")

@@ -1,45 +1,61 @@
+"""Groq transport with bounded outputs and sanitized errors."""
 import os
-from fastapi import HTTPException
+from functools import lru_cache
+
 from groq import Groq
 
-
-def ask_llm(prompt):
-    """
-    Send a prompt to Groq and return the response.
-    """
-
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=503, detail="AI service is not configured. Set GROQ_API_KEY.")
-
-    client = Groq(api_key=api_key)
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
-        temperature=0.2,
-    )
-
-    return response.choices[0].message.content
+DEFAULT_MODEL = "openai/gpt-oss-20b"
 
 
-def stream_llm(prompt):
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=503, detail="AI service is not configured. Set GROQ_API_KEY.")
+class ProviderError(Exception):
+    pass
 
-    client = Groq(api_key=api_key)
-    stream = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-        stream=True,
-    )
-    for event in stream:
-        content = event.choices[0].delta.content
-        if content:
-            yield content
+
+@lru_cache(maxsize=1)
+def client():
+    key = os.getenv("GROQ_API_KEY")
+    if not key:
+        raise ProviderError()
+    return Groq(api_key=key, timeout=30, max_retries=1)
+
+
+def model_options():
+    model = os.getenv("GROQ_MODEL", DEFAULT_MODEL)
+    options = {"model": model}
+    if model.startswith("openai/gpt-oss-"):
+        options["reasoning_effort"] = "low"
+    return options
+
+
+def completion(messages, stream):
+    return client().chat.completions.create(
+        **model_options(),
+        messages=messages, temperature=0, max_completion_tokens=900, stream=stream)
+
+
+def ask_llm(messages):
+    try:
+        return completion(messages, False).choices[0].message.content
+    except Exception as exc:
+        raise ProviderError() from exc
+
+
+def stream_llm(messages):
+    try:
+        with completion(messages, True) as stream:
+            for event in stream:
+                if event.choices and event.choices[0].delta.content:
+                    yield event.choices[0].delta.content
+    except Exception as exc:
+        raise ProviderError() from exc
+
+
+def structured(messages):
+    try:
+        response = client().chat.completions.create(
+            **model_options(),
+            messages=messages, temperature=0.15, max_completion_tokens=4096,
+            response_format={"type": "json_object"})
+        return response.choices[0].message.content
+    except Exception as exc:
+        raise ProviderError() from exc

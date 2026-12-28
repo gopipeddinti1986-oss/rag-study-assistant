@@ -1,61 +1,245 @@
-import { useState } from "react";
-import { askQuestionStream } from "../api/api";
+import { useUI } from "../context/useUI";
+import { useNavigate, useLocation } from "react-router-dom";
+import { MessageCircle, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  askQuestionStream, createConversation, deleteConversation,
+  listConversations, readMessages, updateConversation,
+} from "../api/api";
 
-function ChatPanel({ onAsked, onPreview }) {
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("Upload a text-based PDF, then ask a focused question about what you’re studying.");
-  const [sources, setSources] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  async function handleSend(event) {
-    event?.preventDefault();
-    if (!question.trim() || loading) return;
-    setLoading(true);
-    setError("");
-    setAnswer("");
-    setSources([]);
-    try {
-      await askQuestionStream(question.trim(), {
-        onToken: (token) => setAnswer((current) => current + token),
-        onSources: setSources,
-      });
-      setQuestion("");
-      onAsked?.();
-    } catch (requestError) {
-      setError(requestError.message || "Could not get an answer. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
+function Message({ message, documents, onPreview }) {
+  const mine = message.role === "user";
   return (
-    <section className="surface-card flex min-h-[390px] flex-col p-5 sm:p-7" aria-labelledby="chat-title">
-      <div className="mb-5 flex items-center gap-3">
-        <span className="icon-tile" aria-hidden="true">✦</span>
-        <div>
-          <h2 id="chat-title" className="text-xl font-bold tracking-tight text-slate-900">Study chat</h2>
-          <p className="mt-0.5 text-sm text-slate-500">Answers are grounded in your uploaded documents.</p>
-        </div>
-      </div>
-      <div className="flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto rounded-2xl bg-slate-50 p-4 sm:p-5" aria-live="polite" aria-busy={loading}>
-        {!answer && !loading && !error && <p className="text-sm text-slate-500">Your answer will appear here.</p>}
-        {answer && <div className="max-w-full self-start rounded-2xl rounded-tl-md border border-blue-100 bg-white px-4 py-3 text-[.95rem] leading-7 text-slate-700 shadow-sm"><p className="whitespace-pre-wrap">{answer}</p></div>}
-        {loading && <div className="flex items-center gap-2 self-start text-sm font-medium text-blue-700"><span className="h-2 w-2 animate-pulse rounded-full bg-blue-600" /> Writing your answer…</div>}
-        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
-        {sources.length > 0 && <div className="self-start rounded-xl border border-slate-200 bg-white p-3">
-          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Sources</p>
-          <div className="flex flex-wrap gap-2">{sources.map((source, index) => <button key={`${source.filename}-${source.page}-${index}`} type="button" onClick={() => onPreview?.(source.filename, source.page)} className="rounded-lg bg-blue-50 px-3 py-1.5 text-left text-xs font-semibold text-blue-700 hover:bg-blue-100">{source.filename} · p. {source.page}</button>)}</div>
-        </div>}
-      </div>
-      <form onSubmit={handleSend} className="mt-4 flex items-end gap-2">
-        <label className="sr-only" htmlFor="study-question">Your question</label>
-        <textarea id="study-question" rows="1" placeholder="Ask a question about your documents…" value={question} onChange={(event) => setQuestion(event.target.value)} disabled={loading} className="min-h-12 min-w-0 flex-1 resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:bg-slate-50" />
-        <button type="submit" disabled={loading || !question.trim()} className="button-primary min-w-20 disabled:cursor-not-allowed disabled:opacity-50">{loading ? "Wait…" : "Ask"}</button>
-      </form>
-      <p className="mt-2 text-xs text-slate-400">Press the Ask button to search your documents.</p>
-    </section>
+    <article className={`max-w-[94%] rounded-2xl px-4 py-3 text-sm leading-6 [overflow-wrap:anywhere] ${mine
+      ? "self-end rounded-tr-sm bg-blue-700 text-white"
+      : "self-start rounded-tl-sm border border-slate-200 bg-white text-slate-800"}`}>
+      <h4 className="mb-1 text-xs font-bold">{mine ? "You" : "Study assistant"}</h4>
+      <p className="whitespace-pre-wrap">{message.content}</p>
+      {message.sources?.length > 0 && <details className="mt-2">
+        <summary className="cursor-pointer text-xs font-semibold text-blue-700">Sources ({message.sources.length})</summary>
+        {message.sources.map((source, i) => {
+          const available = documents.some(doc => doc.id === source.document_id && doc.status === "ready");
+          return (
+            <button key={i} disabled={!available} type="button"
+              onClick={() => onPreview(source.filename, source.page)}
+              className="mt-2 block w-full rounded-lg bg-blue-50 p-2 text-left text-xs text-blue-800 hover:bg-blue-100 disabled:text-slate-500">
+              <strong>[{source.label}] {source.filename} · p. {source.page}</strong>
+              <span className="mt-1 block">{source.excerpt}</span>
+              {!available && <span className="mt-1 block">Preview unavailable</span>}
+            </button>
+          );
+        })}
+      </details>}
+    </article>
   );
 }
 
-export default ChatPanel;
+async function loadPage(offset = 0, selected) {
+  const page = await listConversations(offset);
+  const id = selected || page.conversations[0]?.id;
+  const data = id ? await readMessages(id) : { messages: [] };
+  return { ...page, offset, ...data };
+}
+
+const empty = { conversations: [], messages: [], offset: 0 };
+
+export default function ChatPanel({ documents, history, onPreview, initialId }) {
+  const { confirmAction, notify } = useUI();
+  const navigate = useNavigate();
+  const offset = useLocation().state?.offset || 0;
+  const [view, setView] = useState(empty);
+  const [question, setQuestion] = useState("");
+  const [edit, setEdit] = useState(null);
+  const [busy, setBusy] = useState("Loading conversations…");
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState(null);
+  const log = useRef(null);
+  const scroll = useRef(true);
+  const thread = view.conversation;
+  const ready = documents.filter(doc => doc.status === "ready" && !doc.needs_reindex);
+  const unavailable = thread?.document_id && !ready.some(doc => doc.id === thread.document_id);
+
+  useEffect(() => {
+    let active = true;
+    loadPage(offset, initialId).then(page => { if (active) setView(page); })
+      .catch(() => { if (active) setError("Could not load your conversations."); })
+      .finally(() => { if (active) setBusy(""); });
+    return () => { active = false; };
+  }, [initialId, offset]);
+
+  useEffect(() => {
+    if (scroll.current && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [view.messages, draft]);
+
+  async function run(label, task) {
+    if (busy) return;
+    setError("");
+    setBusy(label);
+    try {
+      await task();
+    } catch (err) {
+      setError(err.response?.data?.detail || err.message || "Unable to update this conversation.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function open(offset, id) {
+    run("Opening conversation…", async () => {
+      const page = await loadPage(offset, id);
+      scroll.current = true;
+      setView(page);
+      setQuestion("");
+      setEdit(null);
+    });
+  }
+
+  function start(historyId) {
+    run("Creating conversation…", async () => {
+      const created = await createConversation(null, historyId);
+      scroll.current = true;
+      navigate("/chat/" + created.id);
+      if (thread || historyId) setQuestion("");
+      setEdit(null);
+    });
+  }
+
+  function change(fields) {
+    run("Saving changes…", async () => {
+      const next = await updateConversation(thread.id, fields);
+      setView(await loadPage(0, next.id));
+      setEdit(null);
+    });
+  }
+
+  async function remove() {
+    if (!await confirmAction("Delete conversation?", "This removes the conversation and all its messages.", "Delete")) return;
+    run("Deleting conversation…", async () => {
+      await deleteConversation(thread.id);
+      setView(empty);
+      setEdit(null);
+      setQuestion("");
+      notify("Conversation deleted");
+      if (initialId) navigate("/chat", { replace: true });
+      else setView(await loadPage());
+    });
+  }
+
+  function earlier() {
+    run("Loading earlier messages…", async () => {
+      const data = await readMessages(thread.id, view.next_before);
+      const height = log.current.scrollHeight;
+      scroll.current = false;
+      setView({ ...view, next_before: data.next_before, messages: [...data.messages, ...view.messages] });
+      requestAnimationFrame(() => {
+        if (log.current) log.current.scrollTop += log.current.scrollHeight - height;
+      });
+    });
+  }
+
+  function send(event) {
+    event.preventDefault();
+    const text = question.trim();
+    if (!text || unavailable) return;
+    run("Writing an answer…", async () => {
+      scroll.current = true;
+      const current = thread || await createConversation(null);
+      if (!thread) setView({ ...empty, conversations: [current], conversation: current });
+      setDraft({ role: "assistant", content: "" });
+      try {
+        await askQuestionStream(text, {
+          conversation: current,
+          onToken: part => setDraft(old => ({ ...old, content: old.content + part })),
+          onSources: sources => setDraft(old => ({ ...old, sources })),
+        });
+        setView(await loadPage(0, current.id));
+        setQuestion("");
+      } finally {
+        setDraft(null);
+      }
+    });
+  }
+
+  return (
+    <div className="chat-grid">
+      <section className="surface-card conversations">
+        <h2>History</h2>
+        <div className="thread-list">
+          {view.conversations.map(c => <button key={c.id} disabled={!!busy}
+            aria-pressed={c.id === thread?.id} onClick={() => navigate("/chat/" + c.id, { state: { offset: view.offset } })}>
+            <MessageCircle size={16} /><span className="truncate">{c.title}</span>
+          </button>)}
+          {!busy && !view.conversations.length && <small>No saved conversations yet.</small>}
+        </div>
+        {(view.offset > 0 || view.next_offset != null) && <div className="row text-sm">
+          <button disabled={!!busy || !view.offset} onClick={() => open(view.offset - 10)}>Newer chats</button>
+          <button disabled={!!busy || view.next_offset == null} onClick={() => open(view.next_offset)}>Older chats</button>
+        </div>}
+      </section>
+      <section className="surface-card panel flex min-w-0 flex-col gap-3" aria-label="Study chat">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-bold text-slate-900">Study chat</h2>
+        <button className="button-secondary text-sm" disabled={!!busy} onClick={() => start()}>+ New chat</button>
+      </div>
+      <fieldset disabled={!!busy} className="min-w-0 space-y-2 text-sm">
+        {history.length > 0 && <select aria-label="Continue an earlier question" value=""
+          onChange={event => start(Number(event.target.value))}
+          className="w-full truncate rounded-lg border border-slate-200 p-2 text-sm">
+          <option disabled value="">Continue an earlier question…</option>
+          {history.map(item => <option key={item.id} value={item.id}>{item.question}</option>)}
+        </select>}
+        {thread && <>
+          <div className="flex flex-wrap items-center gap-3">
+            <strong className="min-w-0 flex-1 truncate">{thread.title}</strong>
+            <button className="text-blue-700" onClick={() => setEdit(thread.title)}>Rename</button>
+            <button className="text-rose-700" onClick={remove}>Delete</button>
+          </div>
+
+          {edit !== null && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); change({ title: edit.trim() }); }}>
+            <input aria-label="Conversation title" className="min-w-0 flex-1 rounded-lg border p-2" required maxLength={120}
+              value={edit} onChange={e => setEdit(e.target.value)} />
+            <button disabled={!edit.trim()} className="font-semibold text-blue-700">Save</button>
+            <button type="button" onClick={() => setEdit(null)}>Cancel</button>
+          </form>}
+          <label className="flex items-center gap-2 text-xs text-slate-600">Sources
+            <select value={thread.document_id || ""} onChange={e => change({ document_id: e.target.value || null })}
+              className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 p-2">
+              <option value="">All indexed documents</option>
+              {unavailable && <option disabled value={thread.document_id}>Document unavailable</option>}
+              {ready.map(doc => <option key={doc.id} value={doc.id}>{doc.filename}</option>)}
+            </select>
+          </label>
+        </>}
+      </fieldset>
+      <div ref={log} role="log" aria-label="Conversation messages"
+        className="thread-log flex h-80 flex-col gap-3 overflow-auto rounded-2xl bg-slate-50 p-3">
+        {view.next_before != null && <button className="text-xs font-semibold text-blue-700" disabled={!!busy} onClick={earlier}>Load earlier messages</button>}
+        {!busy && !view.messages.length && <p className="m-auto max-w-xs text-center text-sm text-slate-500">
+          {ready.length ? "Ask a question about your study material. Follow-ups stay in this chat." : "Index a document to start asking questions."}
+        </p>}
+        {view.messages.map(message => <Message key={message.id} {...{ message, documents, onPreview }} />)}
+        {draft && <>
+          <Message message={{ role: "user", content: question }} />
+          {draft.content && <Message message={draft} documents={documents} onPreview={onPreview} />}
+        </>}
+      </div>
+      {busy && <p role="status" className="text-sm text-blue-700">{busy}</p>}
+      {unavailable && <p role="alert" className="text-sm text-amber-800">Choose another source to continue.</p>}
+      {error && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
+        {error} <button className="font-semibold underline" disabled={!!busy} onClick={() => open(0)}>Reload chats</button>
+      </div>}
+      <form onSubmit={send} className="flex items-end gap-2">
+        <textarea onKeyDown={event => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && ready.length) {
+            event.preventDefault();
+            event.currentTarget.form.requestSubmit();
+          }
+        }} aria-label="Study question" rows={2} maxLength={4000} placeholder="Ask about your documents…"
+          value={question} onChange={e => setQuestion(e.target.value)} disabled={!!busy}
+          className="min-w-0 flex-1 resize-none rounded-xl border border-slate-200 p-3 text-sm" />
+        <button className="button-primary disabled:opacity-50" disabled={!!busy || !question.trim() || unavailable || !ready.length}><Send size={16} />Ask</button>
+      </form>
+      </section>
+    </div>
+  );
+}

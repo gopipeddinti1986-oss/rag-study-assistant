@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { uploadPDF } from "../api/api";
+import { FileUp } from "lucide-react";
+import { uploadDocument } from "../api/api";
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -13,17 +14,17 @@ function UploadPanel({ onUploaded }) {
   const [dragActive, setDragActive] = useState(false);
 
   function chooseFile(file) {
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
+    if (!file || loading) return;
+    if (!/[.](pdf|docx|pptx|txt)$/i.test(file.name)) {
       setSelectedFile(null);
       setIsError(true);
-      setMessage("Choose a PDF file to continue.");
+      setMessage("Choose a PDF, DOCX, PPTX or TXT file.");
       return;
     }
     if (file.size > MAX_FILE_SIZE) {
       setSelectedFile(null);
       setIsError(true);
-      setMessage("This file is larger than 25 MB. Choose a smaller PDF.");
+      setMessage("This file is larger than 25 MB. Choose a smaller file.");
       return;
     }
     setSelectedFile(file);
@@ -35,14 +36,14 @@ function UploadPanel({ onUploaded }) {
     if (!selectedFile || loading) return;
     setLoading(true);
     setProgress(0);
-    setMessage("Uploading and indexing your PDF…");
+    setMessage("Uploading your document…");
     setIsError(false);
     try {
-      const result = await uploadPDF(selectedFile, (value) => setProgress(value));
-      setMessage(`${result.filename} is ready · ${result.pages} pages · ${result.chunks} sections`);
+      const result = await uploadDocument(selectedFile, (value) => setProgress(value));
+      setMessage(`${result.filename} was uploaded. Check indexing progress in Your documents.`);
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      onUploaded?.();
+      onUploaded?.(result);
     } catch (error) {
       const detail = error.response?.data?.detail;
       const networkMessage = error.code === "ERR_NETWORK"
@@ -56,23 +57,16 @@ function UploadPanel({ onUploaded }) {
   }
 
   return (
-    <section className="surface-card flex min-h-[390px] flex-col p-5 sm:p-7" aria-labelledby="upload-title">
-      <div className="mb-5 flex items-center gap-3">
-        <span className="icon-tile" aria-hidden="true">↥</span>
-        <div>
-          <h2 id="upload-title" className="text-xl font-bold tracking-tight text-slate-900">Add a study document</h2>
-          <p className="mt-0.5 text-sm text-slate-500">Upload a text-based PDF to build your study space.</p>
-        </div>
-      </div>
-
+    <section className="flex flex-col" aria-labelledby="upload-title">
+      <p id="upload-title" className="mb-4 text-sm">Scanned PDFs use automatic text recognition.</p>
       <div
         onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false); }}
         onDrop={(event) => { event.preventDefault(); setDragActive(false); chooseFile(event.dataTransfer.files[0]); }}
         className={`flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-8 text-center transition ${dragActive ? "border-blue-500 bg-blue-50" : "border-slate-300 bg-slate-50/70 hover:border-blue-300"}`}
       >
-        <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(event) => { chooseFile(event.target.files[0]); }} aria-label="Choose a PDF file" />
-        <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-white text-2xl text-blue-600 shadow-sm" aria-hidden="true">▤</div>
+        <input ref={fileInputRef} type="file" accept=".pdf,.docx,.pptx,.txt" hidden onChange={(event) => { chooseFile(event.target.files[0]); }} aria-label="Choose a document" />
+        <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-white text-2xl text-blue-600 shadow-sm" aria-hidden="true"><FileUp /></div>
         {selectedFile ? (
           <>
             <p className="max-w-full break-all font-semibold text-slate-900">{selectedFile.name}</p>
@@ -80,19 +74,19 @@ function UploadPanel({ onUploaded }) {
           </>
         ) : (
           <>
-            <p className="font-semibold text-slate-900">{dragActive ? "Drop your PDF here" : "Drop your PDF here"}</p>
+            <p className="font-semibold text-slate-900">{dragActive ? "Release to select" : "Drop your document here"}</p>
             <p className="mt-1 text-sm text-slate-500">or choose a file from your device</p>
           </>
         )}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading} className="button-secondary">
-            {selectedFile ? "Change file" : "Choose PDF"}
+            {selectedFile ? "Change file" : "Choose file"}
           </button>
           {selectedFile && <button type="button" onClick={handleUpload} disabled={loading} className="button-primary disabled:cursor-wait disabled:opacity-70">
-            {loading ? "Indexing…" : "Upload PDF"}
+            {loading ? "Uploading…" : "Upload file"}
           </button>}
         </div>
-        <p className="mt-4 text-xs text-slate-400">PDF only · Maximum 25 MB</p>
+        <p className="mt-4 text-xs text-slate-400">PDF, DOCX, PPTX or UTF-8 TXT · Maximum 25 MB</p>
         {loading && <div className="mt-4 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-slate-200" aria-label={`Upload progress ${progress}%`}><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${Math.max(progress, 8)}%` }} /></div>}
         {message && <p role={isError ? "alert" : "status"} className={`mt-4 max-w-lg text-sm font-medium ${isError ? "text-rose-700" : "text-emerald-700"}`}>{message}</p>}
       </div>

@@ -1,24 +1,23 @@
-# Architecture
+# Release candidate architecture
+
+The Phase 1 [snapshot](CURRENT_ARCHITECTURE.md) and sprint notes describe earlier versions. The following describes the working tree through migration 0009. See the [release decision](PRODUCTION_READINESS.md) for verification status.
 
 ## Request flow
 
-1. React sends signup, login, upload, question, document, and history requests through the shared Axios client.
-2. Login returns a signed JWT. Protected API requests carry it as a bearer token.
-3. FastAPI validates the token and resolves the account before accessing documents or chat records.
-4. Upload validates and extracts PDF text, splits it into chunks, creates sentence-transformer embeddings, and stores them in the account's Chroma collection.
-5. A question retrieves the closest chunks from that same collection and sends them as context to Groq. The question and answer are saved against the authenticated account.
+1. Vercel serves a Vite React SPA with client-side routing. Axios calls the FastAPI origin compiled into VITE_API_URL. Chat uses fetch and server-sent events. The browser keeps the bearer token in sessionStorage.
+2. FastAPI validates JWT claims and the database session version. Argon2id protects new passwords. Logout and password resets invalidate earlier sessions. The API uses explicit CORS origins, process-local limits and owner-scoped SQL queries.
+3. Upload validates a multipart document and creates a queued database entry and private object. One in-process worker handles ingestion. It materializes a temporary copy, extracts text with page metadata, uses Tesseract for scanned PDFs, and embeds overlapping chunks in batches. Startup recovers queued and interrupted processing.
+4. Chroma stores text and vectors in per-account, per-model collections. Retrieval filters by owner, model, ready documents and optional source. It combines cosine similarity with a paged lexical scan and optional diversity ranking.
+5. Groq receives bounded passages and conversation context. The server validates quoted text and source labels before streaming claims. Excerpt matching alone cannot establish factual entailment. Successful conversation turns persist both messages and citations with revision checks.
+6. Generated materials pass schema and excerpt validation. Quiz attempts, flashcard schedules and review events drive owner-specific [analytics](DATABASE.md#learning-analytics).
 
-## Storage boundaries
+## State and recovery
 
-- SQLite stores users and chat history. `DATABASE_URL` selects the database.
-- Chroma stores embeddings under `CHROMA_DIR`. Collection names are derived from a SHA-256 digest of the account email.
-- Uploaded PDF bytes are stored below `UPLOAD_DIR/<user id>/`.
-- Document deletion removes the matching vectors and the corresponding account-local file.
+| Boundary | Contents | Operational requirement |
+| --- | --- | --- |
+| PostgreSQL | Accounts, sessions, catalog, chunks, history, learning records | Alembic, encrypted connection, tested backups |
+| Private Supabase Storage | Production originals | Backend-only access and separate recovery copy |
+| Chroma | Passage text, metadata and embeddings | Persistent writable disk with one process, backup or rebuild from originals |
+| Local development | SQLite, local files and Chroma | Keep separate from test and production data |
 
-## Configuration
-
-`backend/app/config.py` reads environment variables and `.env`. The frontend reads `VITE_API_URL` at build time. CORS origins are explicit and comma-separated.
-
-## Production notes
-
-The included Render configuration starts the API and the Vercel rewrite supports client-side routes. Configure persistent storage for the SQLite database, Chroma data, and uploaded PDFs. For horizontally scaled deployments, use managed database and vector storage rather than local disk. Keep all secrets in the hosting provider's environment settings.
+The SQL transaction does not span object storage or Chroma. Reconcile missing objects, failed deletes and partial indexes after interruption. Removing a source does not erase earlier messages, quotes or generated materials. See the [deployment guide](DEPLOYMENT_GUIDE.md).

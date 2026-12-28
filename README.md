@@ -1,22 +1,28 @@
 # RAG Study Assistant
 
-A multi-user study workspace for uploading PDFs, asking questions grounded in their content, and reviewing recent answers. The application uses a React frontend, FastAPI API, per-user Chroma collections, SQLite by default, sentence-transformer embeddings, and Groq for answer generation.
+See [Phase 11 production remediation](docs/PRODUCTION_REMEDIATION.md) for urgent access restrictions, local migration 0009, hosting constraints and the approval sequence.
+
+**Release on hold.** Read the [final audit](docs/FINAL_AUDIT.md), [release gates](docs/PRODUCTION_READINESS.md), [test evidence](docs/TEST_RESULTS.md) and [deployment guide](docs/DEPLOYMENT_GUIDE.md). The hosted version predates this checkout. Render follows main automatically.
+
+A multi-user study workspace for uploading study documents, asking questions grounded in their content, and reviewing recent answers. The application uses a React frontend, FastAPI API, SQLite and Chroma by default for development, PostgreSQL and pgvector for the release candidate, MiniLM embeddings, and Groq for answer generation.
 
 ## Features
 
-- Email and password signup with bcrypt password hashing and JWT authentication
-- PDF upload with a 25 MB limit and per-user file storage
-- Text extraction, chunking, embeddings, and isolated per-user vector collections
-- Question answering with source file and page metadata
-- Per-user recent question history
+- Argon2id password hashing, revocable JWT sessions and email recovery. See [Authentication setup](docs/SECURITY.md).
+- PDF, DOCX, PPTX and UTF-8 TXT uploads up to 25 MiB with private Supabase Storage, OCR and retryable indexing. See [Document setup](docs/DOCUMENTS.md).
+- Page-aware token chunking, Sentence Transformers, hybrid search and optional diversity reranking. See [retrieval setup and evaluation](docs/RAG.md).
+- Grounded answers with verified excerpts, source identifiers, filenames and page numbers
+- [Persistent study conversations](docs/CONVERSATIONS.md) with source selection, paginated transcripts, streaming replies and saved citations
 - Per-user document list and delete actions
+- [Learning tools](docs/LEARNING_TOOLS.md) for chapter summaries, quizzes, spaced repetition, exportable notes and exam practice
+- Account-specific analytics with UTC filters and paginated study activity
 - Environment-based backend settings and frontend API URL
 
 ## Requirements
 
 - Python 3.11 or newer
-- Node.js 20.19+ or 22.12+ for Vite 8
-- A Groq API key for question answering
+- Node.js 22.12 or newer in the 22.x series for the frontend and Vitest
+- A Groq API key for generated answers and materials, Tesseract with language data for scanned PDFs, and space for the embedding model cache
 
 ## Run locally
 
@@ -24,11 +30,12 @@ A multi-user study workspace for uploading PDFs, asking questions grounded in th
 
    ```powershell
    cd backend
-   Copy-Item .env.example .env
+   if (!(Test-Path .env)) { Copy-Item .env.example .env }
    # Set GROQ_API_KEY and replace SECRET_KEY in .env
    py -3.11 -m venv .venv
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
+   python -m alembic upgrade head  # fresh database only, see docs/DATABASE.md for existing data
    uvicorn app.main:app --reload
    ```
 
@@ -36,7 +43,7 @@ A multi-user study workspace for uploading PDFs, asking questions grounded in th
 
    ```powershell
    cd frontend
-   Copy-Item .env.example .env
+   if (!(Test-Path .env)) { Copy-Item .env.example .env }
    npm ci
    npm run dev
    ```
@@ -51,33 +58,66 @@ Never commit `.env` files or production credentials. The built-in JWT key fallba
 
 ## API
 
+See the [API reference](docs/API_Documentation.md) and [architecture](docs/Architecture.md).
+
 | Method | Route | Auth | Purpose |
 | --- | --- | --- | --- |
 | POST | `/auth/signup` | No | Create an account |
 | POST | `/auth/login` | No | Get a bearer token |
-| POST | `/upload` | Yes | Upload and index a PDF |
+| POST | `/auth/forgot-password` | No | Request a reset email |
+| POST | `/auth/reset-password` | Reset link | Replace password and revoke sessions |
+| POST | `/auth/logout` | Yes | Revoke all access tokens for this account |
+| PATCH | `/auth/me` | Yes | Update display name |
+| POST | `/learning/generate` | Yes | Create and save study material from selected documents |
+| GET | `/learning/{kind}` | Yes | List generated materials for the account |
+| POST | `/upload` | Yes | Queue a document for indexing (202) |
+| POST, GET | `/conversations` | Yes | Create or list study chats |
+| PATCH, DELETE | `/conversations/{id}` | Yes | Update or remove a chat |
+| GET | `/conversations/{id}/messages` | Yes | Read earlier messages and citations |
+| POST | `/conversations/{id}/messages/stream` | Yes | Continue a conversation |
 | POST | `/ask` | Yes | Ask a question against the account's documents |
 | POST | `/ask/stream` | Yes | Stream an answer with source pages |
-| GET | `/documents` | Yes | List the authenticated user's indexed PDFs |
+| GET | `/documents` | Yes | List the current user’s files, statuses and errors |
 | DELETE | `/documents/{filename}` | Yes | Remove a document and its indexed chunks |
-| GET | `/documents/{filename}/file` | Yes | Preview an uploaded PDF |
+| GET | `/documents/{filename}/file` | Yes | Preview PDF or extracted text with optional `?page=1` |
+| POST | `/documents/{filename}/retry` | Yes | Retry a failure or rebuild a ready index |
 | GET | `/history?limit=50` | Yes | Read recent questions and answers |
 | GET | `/auth/me` | Yes | Read the authenticated user's profile |
+| GET | `/analytics`, `/analytics/activity` | Yes | Progress summary and activity history |
+| GET | `/health` | No | Process liveness only |
 | GET | `/` | No | API welcome response |
 
 ## Deployment
 
-- Deploy the API with [render.yaml](render.yaml). Add `GROQ_API_KEY` and the deployed frontend URL to `CORS_ORIGINS`.
-- Deploy `frontend/` as a Vercel project using [frontend/vercel.json](frontend/vercel.json). Set `VITE_API_URL` to the API URL before building.
-- GitHub Actions runs a backend syntax compilation and frontend production build on pushes and pull requests.
-- SQLite and Chroma files must live on persistent storage for data to survive host restarts. For production, configure persistent disks or migrate to managed PostgreSQL and a persistent vector store.
+- Neither Render blueprint is a complete production configuration. Follow the [deployment guide](docs/DEPLOYMENT_GUIDE.md) before any release. Do not push to main while the release is on hold.
+- GitHub Actions checks backend syntax and runs frontend lint, tests, the production build and browser journeys on pushes and pull requests.
+
+- Production needs PostgreSQL, private Supabase Storage, Tesseract for scans and the reviewed pgvector installation after migration 0009. Run a single API worker. See [Document setup](docs/DOCUMENTS.md).
 - Set `SECRET_KEY`, `GROQ_API_KEY`, and a restrictive `CORS_ORIGINS` in the host's secret/environment settings.
+
+### Frontend verification
+
+Run these commands in `frontend/` after `npm ci`.
+
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+# After preparing the backend virtual environment and model cache
+npm run test:release
+```
+
+The browser suite uses Edge when installed at the standard Windows path and Chromium otherwise. It starts a local Vite server on port 5183 and intercepts requests to a mock API. The tests check keyboard focus, selected WCAG rules, responsive navigation, sign-in redirects, file actions, citations and quiz grading. Live storage, model responses and database persistence require separate integration checks.
+
+Press Ctrl+K or Cmd+K to search pages and documents. Use Escape to dismiss dialogs and Shift+Enter for a new line in chat. Theme preferences are saved in the browser. [Learning analytics](docs/DATABASE.md#learning-analytics) covers all retained records or a selected UTC date range.
 
 ### Supabase PostgreSQL
 
-The API accepts a Supabase PostgreSQL connection URI through `DATABASE_URL`. Copy the **Session Pooler** URI from the Supabase project's Connect panel and add it as a secret environment variable on the API host. SQLAlchemy uses the bundled `psycopg` driver and creates the account and chat-history tables at startup. Do not put the database password in this repository or in frontend variables.
+Set `APP_ENV=production` and supply the Supabase Session Pooler URI through the backend's `DATABASE_URL` secret. Follow [Database setup and migration](docs/DATABASE.md) before starting this version. Alembic manages schema changes explicitly.
 
-This connection persists accounts and chat history. PDF uploads and Chroma vectors still use local files; they need a separate Supabase Storage and vector-store migration before those records survive a Render restart.
+PostgreSQL persists accounts, history and metadata for new uploads. New production originals use private Supabase Storage. The candidate stores searchable text and 384-dimensional vectors in PostgreSQL. Keep original files and the legacy Chroma index until restoration and reindexing are verified.
 
 ## Project map
 
@@ -91,11 +131,14 @@ Sprint delivery notes: [Sprint 7](docs/Sprint_7.md) and [Sprint 8](docs/Sprint_8
 
 ## Known constraints
 
-- PDFs are text-extracted. Scanned/image-only PDFs need OCR before they can be searched.
-- PDF bytes and Chroma vectors use local storage on the API service. Render's free instance can lose them after a restart or deploy; accounts and chat history use Supabase PostgreSQL when `DATABASE_URL` points to Supabase.
-- AI answers require `GROQ_API_KEY` in the Render environment. Without it, upload and account features can work, but chat returns a configuration error.
-- The chat interface streams answers and the dashboard stores recent Q&A entries. Multi-turn conversation threads are not implemented.
-- Scanned PDF OCR, conversation threads, and durable PDF/vector storage are not implemented yet.
+- Use one API process. Use the ONNX runtime in the candidate image. Legacy Chroma requires its own durable volume.
+- The Groq key is backend-only. The offline browser release check substitutes deterministic model output. See [testing instructions](docs/TEST_RESULTS.md) for its scope.
+
+## Isolated release checks
+
+Run the suites sequentially on memory-constrained machines. From backend, use a clean development environment and run `python -m pytest -q` with TEST_DATABASE_URL unset for temporary SQLite. The Windows harness `python ops/postgres_qa.py` needs the embedded PostgreSQL binaries under .venv/pg and creates a disposable local cluster.
+
+The former rag-study-qa project is reserved for v2 production. Never run tests against it. For live integrations with a separate disposable project, keep GROQ_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_STORAGE_BUCKET in `~/.rag-study-qa.env` outside Git. Use only the isolated private bucket `rag-qa-documents`. Set STUDY_HOSTED_QA=1 for `npm run test:release` from frontend. To exercise native vectors, also set VECTOR_BACKEND=pgvector, EMBEDDING_RUNTIME=onnx and TEST_DATABASE_URL for an empty local rag_test_ database with vector installed. Never use a hosted database for this harness. Password reset email goes to a test outbox.
 
 ## License
 

@@ -1,44 +1,61 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base
-from sqlalchemy.orm import sessionmaker
+import os
+from contextlib import contextmanager
 from pathlib import Path
-from app.config import DATABASE_URL
 
-database_url = DATABASE_URL
-if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
-elif database_url.startswith("postgresql://"):
-    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.pool import StaticPool
 
-is_sqlite = database_url.startswith("sqlite:///")
-if is_sqlite:
-    Path(database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+from app.config import DATABASE_URL, ENVIRONMENT
 
-engine_options = {"pool_pre_ping": True}
-if is_sqlite:
-    engine_options["connect_args"] = {"check_same_thread": False}
-else:
-    # Keep the app's pool small for shared Supabase pooler limits.
-    engine_options.update({"pool_size": 5, "max_overflow": 2, "pool_recycle": 300})
 
-engine = create_engine(database_url, **engine_options)
+def build_engine(uri):
+    url = make_url(uri)
+    options = dict(pool_pre_ping=True, hide_parameters=True)
+    if url.drivername == "sqlite":
+        if url.database in (None, "", ":memory:"):
+            options["poolclass"] = StaticPool
+        else:
+            Path(url.database).parent.mkdir(parents=True, exist_ok=True)
+        options["connect_args"] = {"check_same_thread": False}
+    elif url.drivername in {"postgres", "postgresql", "postgresql+psycopg"}:
+        url = url.set(drivername="postgresql+psycopg")
+        if ENVIRONMENT == "production" and url.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
+            url = url.update_query_dict({"sslmode": "require"})
+        options.update(
+            pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "2")),
+            pool_timeout=int(os.getenv("DB_POOL_TIMEOUT", "15")),
+            pool_recycle=int(os.getenv("DB_POOL_RECYCLE", "300")),
+            connect_args={"connect_timeout": 10, "prepare_threshold": None},
+        )
+    else:
+        raise RuntimeError("Unsupported database driver")
+    result = create_engine(url, **options)
+    if url.drivername == "sqlite":
+        @event.listens_for(result, "connect")
+        def enable_constraints(connection, _):
+            connection.execute("PRAGMA foreign_keys=ON")
+    return result
 
-# Create session
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
 
-# Base class for database models
+engine = build_engine(DATABASE_URL)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 Base = declarative_base()
 
 
-# Dependency for database session
 def get_db():
-    db = SessionLocal()
+    with SessionLocal() as db:
+        yield db
 
+
+@contextmanager
+def transaction(db):
+    """Commit once, including any transaction started by authentication."""
     try:
         yield db
-    finally:
-        db.close()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise

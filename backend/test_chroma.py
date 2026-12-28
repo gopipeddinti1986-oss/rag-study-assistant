@@ -1,14 +1,5 @@
-from app.services.embeddings import create_embeddings
-from app.services.vector_store import store_chunks
+"""Exercise insertion and metadata filters on a temporary Chroma store."""
+import pytest
 
-chunks = [
-    "Python is a programming language.",
-    "FastAPI is used for backend.",
-    "ChromaDB stores embeddings."
-]
-
-embeddings = create_embeddings(chunks)
-
-count = store_chunks(chunks, embeddings)
-
-print("Stored:", count)
+if __name__ == "__main__":
+    raise SystemExit(pytest.main(["tests/test_rag.py", "-k", "chroma_authorization"]))

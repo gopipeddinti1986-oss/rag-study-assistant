@@ -1,82 +1,66 @@
 import hashlib
+import os
+from functools import lru_cache
 
-import chromadb
 from app.config import CHROMA_DIR
+from app.services.embeddings import MODEL_ID
 
-# Create persistent database
-CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-
-
-def get_user_collection(user_email: str):
-    """
-    Create or load a ChromaDB collection for a specific user.
-    """
-
-    collection_name = "user_" + hashlib.sha256(user_email.strip().encode()).hexdigest()[:32]
-
-    return client.get_or_create_collection(
-        name=collection_name
-    )
+BACKEND = os.getenv("VECTOR_BACKEND", "chroma")
+if BACKEND not in {"chroma", "pgvector"}:
+    raise RuntimeError("Invalid vector backend")
 
 
-def store_chunks(
-    chunks,
-    embeddings,
-    filename,
-    pages,
-    user_email
-):
-    """
-    Store chunks in the user's personal collection.
-    """
-
-    collection = get_user_collection(user_email)
-
-    safe_filename_key = hashlib.sha256(filename.encode("utf-8")).hexdigest()[:16]
-    ids = [
-        f"{safe_filename_key}_{i}"
-        for i in range(len(chunks))
-    ]
-
-    metadata = []
-
-    for page in pages:
-        metadata.append({
-            "filename": filename,
-            "page": page
-        })
-
-    # Replacing a shorter document must remove any stale trailing chunks.
-    collection.delete(where={"filename": filename})
-    collection.add(
-        ids=ids,
-        documents=chunks,
-        embeddings=embeddings.tolist(),
-        metadatas=metadata
-    )
-
-    return len(chunks)
+def index_for(db, user):
+    if BACKEND == "pgvector":
+        from app.services.pg_vectors import Index
+        return Index(db, user.id)
+    return get_user_collection(user.email)
 
 
-def list_user_documents(user_email: str):
-    collection = get_user_collection(user_email)
-    stored = collection.get(include=["metadatas"])
-    documents = {}
-    for metadata in stored.get("metadatas", []):
-        if not metadata:
-            continue
-        name = metadata.get("filename")
-        if name:
-            summary = documents.setdefault(name, {"filename": name, "chunks": 0})
-            summary["chunks"] += 1
-    return sorted(documents.values(), key=lambda item: item["filename"].casefold())
+@lru_cache(maxsize=1)
+def get_client():
+    import chromadb
+    from chromadb.config import Settings
+    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+    return chromadb.PersistentClient(path=str(CHROMA_DIR), settings=Settings(anonymized_telemetry=False))
 
 
-def delete_user_document(user_email: str, filename: str):
-    collection = get_user_collection(user_email)
-    existing = collection.get(where={"filename": filename}, include=[])
-    ids = existing.get("ids", [])
+def get_user_collection(email, model=MODEL_ID):
+    owner = hashlib.sha256(email.strip().encode()).hexdigest()[:32]
+    if model is None:
+        return get_client().get_or_create_collection(name="user_" + owner)
+    namespace = hashlib.sha256(model.encode()).hexdigest()[:16]
+    return get_client().get_or_create_collection(
+        name=f"study_{owner}_{namespace}", embedding_function=None,
+        metadata={"hnsw:space": "cosine", "embedding_model": model})
+
+
+def vector_ids(document_id, count, offset=0):
+    return [f"{document_id}_{i}" for i in range(offset, offset + count)]
+
+
+def store_chunks(chunks, vectors, doc, pages, email, offset=0):
+    if BACKEND == "pgvector":
+        from app.services.pg_vectors import write
+        return write(doc, vector_ids(doc.id, len(chunks), offset), chunks, vectors, offset)
+    collection = get_user_collection(email)
+    if offset == 0:
+        collection.delete(where={"document_id": str(doc.id)})
+    ids = vector_ids(doc.id, len(chunks), offset)
+    metadata = [dict(filename=doc.filename, page=page, position=i + offset,
+                     document_id=str(doc.id), owner_id=doc.user_id, model=MODEL_ID,
+                     dimensions=len(vector)) for i, (page, vector) in enumerate(zip(pages, vectors))]
+    collection.add(ids=ids, documents=chunks, embeddings=vectors.tolist(), metadatas=metadata)
+    return len(ids)
+
+
+def delete_user_document(email, doc, model):
+    if BACKEND == "pgvector":
+        from app.services.pg_vectors import clear
+        return clear(doc)
+    collection = get_user_collection(email, model)
+    where = {"filename": doc.filename} if model is None else {"document_id": str(doc.id)}
+    ids = collection.get(where=where, include=[])["ids"]
     if ids:
-        collection.delete(ids=ids)
+        collection.delete(where=where)
     return len(ids)
