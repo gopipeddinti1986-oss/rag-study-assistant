@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "release-v2": false
+    }
+  }
+}

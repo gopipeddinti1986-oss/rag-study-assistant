@@ -1,79 +1,49 @@
+import time
+from uuid import uuid4
+
+from fastapi import Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
+import jwt
 from sqlalchemy.orm import Session
+
+from app.config import ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY
 from app.database.database import get_db
 from app.database.models import User
-from datetime import datetime, timedelta
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-from app.config import SECRET_KEY, ACCESS_TOKEN_EXPIRE_MINUTES
+ISSUER = "rag-study-api"
+AUDIENCE = "rag-study-web"
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
-# JWT Algorithm
-ALGORITHM = "HS256"
-
-# Token expiry time
-
-# OAuth2 Scheme
-oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl="/auth/login"
-)
+def create_access_token(user):
+    now = int(time.time())
+    return jwt.encode({
+        "sub": str(user.id), "email": user.email, "ver": user.session_version, "type": "access",
+        "iss": ISSUER, "aud": AUDIENCE, "jti": uuid4().hex,
+        "iat": now, "exp": now + ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    }, SECRET_KEY, algorithm="HS256")
 
 
-def create_access_token(data: dict):
-    to_encode = data.copy()
-
-    expire = datetime.utcnow() + timedelta(
-        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
-    )
-
-    to_encode.update({"exp": expire})
-
-    encoded_jwt = jwt.encode(
-        to_encode,
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
-
-    return encoded_jwt
-
-
-def verify_access_token(token: str):
+def verify_access_token(token):
     try:
-        payload = jwt.decode(
-            token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM]
-        )
-
-        return payload
-
-    except JWTError:
+        claims = jwt.decode(token, SECRET_KEY, algorithms=["HS256"], issuer=ISSUER,
+                            audience=AUDIENCE, options={"require": ["exp", "iat", "sub", "aud", "iss", "jti"]})
+        now = int(time.time())
+        if (claims.get("type") != "access" or not claims["jti"]
+                or not claims["sub"].isascii() or not claims["sub"].isdigit()
+                or not 0 < int(claims["sub"]) <= 2147483647
+                or any(type(claims.get(k)) is not int for k in ("iat", "exp", "ver"))
+                or not claims["iat"] <= now < claims["exp"]
+                or claims["exp"] - claims["iat"] > ACCESS_TOKEN_EXPIRE_MINUTES * 60):
+            return None
+        return claims
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError, OverflowError):
         return None
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-):
-    payload = verify_access_token(token)
-
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token."
-        )
-
-    email = payload.get("sub")
-
-    user = db.query(User).filter(
-        User.email == email
-    ).first()
-
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found."
-        )
-
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    claims = verify_access_token(token)
+    user = db.get(User, int(claims["sub"])) if claims else None
+    if user is None or user.email != claims.get("email") or user.session_version != claims["ver"]:
+        raise HTTPException(401, "Invalid or expired session.", headers={"WWW-Authenticate": "Bearer"})
     return user

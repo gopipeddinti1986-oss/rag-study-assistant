@@ -5,19 +5,31 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --test tests/chat.test.js tests/learning.test.js && vitest run",
+    "test:e2e": "playwright test",
+    "test:release": "playwright test --config playwright.release.js --reporter=list --output=test-results/release",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/source-serif-4": "^6.0.1",
     "axios": "^1.18.1",
+    "lucide-react": "^1.96.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
@@ -25,6 +37,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^17.7.0",
-    "vite": "^8.1.1"
+    "jsdom": "^31.3.0",
+    "vite": "^8.1.1",
+    "vitest": "^5.1.2"
   }
 }

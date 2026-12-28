@@ -1,5 +1,7 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 
+import UIProvider from "./context/UIProvider";
+import Recovery from "./pages/Recovery";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
@@ -8,10 +10,12 @@ import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
   return (
-    <Routes>
+    <UIProvider><Routes>
+      <Route path="/forgot-password" element={<Recovery />} />
+      <Route path="/reset-password" element={<Recovery key="reset" reset />} />
 
       <Route
-        path="/"
+        path="/*"
         element={
           <ProtectedRoute>
             <Dashboard />
@@ -29,12 +33,7 @@ function App() {
         element={<Signup />}
       />
 
-      <Route
-        path="*"
-        element={<Navigate to="/" replace />}
-      />
-
-    </Routes>
+    </Routes></UIProvider>
   );
 }
 
