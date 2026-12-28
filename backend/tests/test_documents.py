@@ -18,6 +18,16 @@ from app.main import app
 from app.services import embeddings, extraction, storage, vector_store
 
 
+@pytest.mark.parametrize("key, bearer", [("sb_secret_example", False), ("legacy.fixture.jwt", True)])
+def test_storage_auth_headers(monkeypatch, key, bearer):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", key)
+    session, _ = storage.client("1/" + uuid4().hex + ".pdf")
+    with session:
+        assert session.headers["apikey"] == key
+        assert session.headers.get("Authorization") == (f"Bearer {key}" if bearer else None)
+
+
 def account(db):
     user = User(name="Fixture", email=f"{uuid4()}@example.org", hashed_password="fixture")
     db.add(user)

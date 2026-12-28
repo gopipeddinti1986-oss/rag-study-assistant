@@ -43,9 +43,11 @@ def client(key):
             or not re.fullmatch(r"[a-z0-9_-]+", bucket)
             or not re.fullmatch(r"[0-9]+/[a-f0-9]{32}[.](pdf|docx|pptx|txt)", key)):
         raise StorageError()
+    headers = {"apikey": secret}
+    if not secret.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {secret}"
     return httpx.Client(base_url=f"{url}/storage/v1/object/", timeout=45,
-                        trust_env=False, follow_redirects=False,
-                        headers={"apikey": secret, "Authorization": f"Bearer {secret}"}), bucket
+                        trust_env=False, follow_redirects=False, headers=headers), bucket
 
 
 def blocks(source):
